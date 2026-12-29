@@ -1,0 +1,21 @@
+{
+  "sidebarDisplay": {
+    "title": "侧栏显示",
+    "menu": "侧栏显示",
+    "customize": "自定义侧栏",
+    "description": "选择要在侧栏中显示的页面。草稿会立即更新预览，保存后才会生效。",
+    "scope": "只改当前账号在本浏览器的菜单，不更改访问权限。",
+    "summary": "侧栏页面",
+    "counts": "{{visible}} 个显示 · {{hidden}} 个隐藏 · 共 {{total}} 个",
+    "visible": "显示中",
+    "hidden": "已隐藏",
+    "preview": "侧栏预览",
+    "previewHint": "随编辑更新",
+    "previewEmpty": "没有显示中的页面",
+    "unavailable": "目前无法保存侧栏偏好。",
+    "save": "保存侧栏偏好",
+    "reset": "全部显示",
+    "saved": "已保存侧栏偏好。",
+    "saveFailed": "无法保存侧栏偏好。"
+  }
+}

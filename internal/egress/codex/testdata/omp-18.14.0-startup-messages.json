@@ -1,0 +1,253 @@
+{
+  "requests": [
+    {
+      "name": "skill_description_1",
+      "body": {
+        "model": "any",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Compress into one routing hint of at most 12 words: WHEN to use; WHEN NOT only if it prevents confusion. Retain recognizable trigger words. Do not restate the skill name or market it. Output one line without bullets or quotes.\n\nSkill: example-skill\nDescription: Use for local gateway diagnostics.",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 1024,
+        "thinking": {
+          "type": "disabled"
+        },
+        "stream": true,
+        "temperature": 0
+      }
+    },
+    {
+      "name": "skill_description_2",
+      "body": {
+        "model": "any",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Compress into one routing hint of at most 12 words: WHEN to use; WHEN NOT only if it prevents confusion. Retain recognizable trigger words. Do not restate the skill name or market it. Output one line without bullets or quotes.\n\nSkill: example-skill\nDescription: Use for local gateway diagnostics.",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 1024,
+        "thinking": {
+          "type": "disabled"
+        },
+        "stream": true,
+        "temperature": 0
+      }
+    },
+    {
+      "name": "skill_description_3",
+      "body": {
+        "model": "any",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Compress into one routing hint of at most 12 words: WHEN to use; WHEN NOT only if it prevents confusion. Retain recognizable trigger words. Do not restate the skill name or market it. Output one line without bullets or quotes.\n\nSkill: example-skill\nDescription: Use for local gateway diagnostics.",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 1024,
+        "thinking": {
+          "type": "disabled"
+        },
+        "stream": true,
+        "temperature": 0
+      }
+    },
+    {
+      "name": "skill_description_4",
+      "body": {
+        "model": "any",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Compress into one routing hint of at most 12 words: WHEN to use; WHEN NOT only if it prevents confusion. Retain recognizable trigger words. Do not restate the skill name or market it. Output one line without bullets or quotes.\n\nSkill: example-skill\nDescription: Use for local gateway diagnostics.",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 1024,
+        "thinking": {
+          "type": "disabled"
+        },
+        "stream": true,
+        "temperature": 0
+      }
+    },
+    {
+      "name": "main_turn",
+      "body": {
+        "model": "any",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Reply with exactly: OK",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          }
+        ],
+        "system": [
+          {
+            "type": "text",
+            "text": "You are a coding assistant.",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          },
+          {
+            "type": "text",
+            "text": "Use the declared tools when needed."
+          }
+        ],
+        "tools": [
+          {
+            "name": "read",
+            "description": "Local read tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "bash",
+            "description": "Local bash tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "edit",
+            "description": "Local edit tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            },
+            "strict": true
+          },
+          {
+            "name": "eval",
+            "description": "Local eval tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "glob",
+            "description": "Local glob tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "grep",
+            "description": "Local grep tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "task",
+            "description": "Local task tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "wait",
+            "description": "Local wait tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "todo",
+            "description": "Local todo tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "web_search",
+            "description": "Local web_search tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "write",
+            "description": "Local write tool.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            },
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ],
+        "metadata": {
+          "user_id": "{\"session_id\":\"01800000-0000-7000-8000-000000000002\"}"
+        },
+        "max_tokens": 32000,
+        "thinking": {
+          "type": "enabled",
+          "budget_tokens": 16384,
+          "display": "summarized"
+        },
+        "context_management": {
+          "edits": [
+            {
+              "type": "clear_thinking_20251015",
+              "keep": "all"
+            }
+          ]
+        },
+        "stream": true
+      }
+    }
+  ]
+}

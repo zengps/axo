@@ -1,0 +1,74 @@
+{
+  "client": "codex_cli_rs",
+  "cli_version": "0.156.1",
+  "note": "Sanitized 0.156.1 capture: only profile shape/static values retained; user content and all identity instances replaced.",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/v1/responses",
+      "http_version": "HTTP/1.1",
+      "from": "127.0.0.1:6466",
+      "headers": [
+        [
+          "x-codex-beta-features",
+          "remote_compaction_v2"
+        ],
+        [
+          "x-codex-window-id",
+          "01800000-0000-7000-8000-000000000002:0"
+        ],
+        [
+          "x-codex-turn-metadata",
+          "{\"installation_id\":\"01800000-0000-4000-8000-000000000001\",\"session_id\":\"01800000-0000-7000-8000-000000000002\",\"thread_id\":\"01800000-0000-7000-8000-000000000002\",\"agent_name\":\"/root\",\"turn_id\":\"01800000-0000-7000-8000-000000000003\",\"window_id\":\"01800000-0000-7000-8000-000000000002:0\",\"window_number\":0,\"context_window_id\":\"01800000-0000-7000-8000-000000000004\",\"request_kind\":\"turn\",\"root_turn_id\":\"01800000-0000-7000-8000-000000000003\",\"thread_source\":\"user\",\"turn_trigger\":\"exec\",\"sandbox\":\"none\",\"sandbox_mode\":\"danger-full-access\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":false,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":1800000000000,\"analytics_enabled\":true,\"model\":\"gpt-5.6-sol\",\"reasoning_effort\":\"xhigh\"}"
+        ],
+        [
+          "x-openai-internal-codex-responses-lite",
+          "true"
+        ],
+        [
+          "x-client-request-id",
+          "01800000-0000-7000-8000-000000000002"
+        ],
+        [
+          "session-id",
+          "01800000-0000-7000-8000-000000000002"
+        ],
+        [
+          "thread-id",
+          "01800000-0000-7000-8000-000000000002"
+        ],
+        [
+          "accept",
+          "text/event-stream"
+        ],
+        [
+          "content-type",
+          "application/json"
+        ],
+        [
+          "authorization",
+          "Bearer local-only"
+        ],
+        [
+          "originator",
+          "codex_cli_rs"
+        ],
+        [
+          "user-agent",
+          "codex_cli_rs/0.156.1 (Windows 10.0.26200; x86_64) dumb (codex_exec; 0.156.1)"
+        ],
+        [
+          "host",
+          "127.0.0.1"
+        ],
+        [
+          "content-length",
+          "1569"
+        ]
+      ],
+      "body_bytes": 46183,
+      "body_sha256": "98ed0d5769617e5e64008fd56c9ff2024b881384c21c9ac25746e4835f3efa1a",
+      "body_text": "{\"model\":\"gpt-5.6-sol\",\"input\":[{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Reply OK\"}]}],\"tool_choice\":\"auto\",\"parallel_tool_calls\":false,\"reasoning\":{\"effort\":\"xhigh\",\"context\":\"all_turns\"},\"store\":false,\"stream\":true,\"include\":[\"reasoning.encrypted_content\"],\"prompt_cache_key\":\"01800000-0000-7000-8000-000000000002\",\"text\":{\"verbosity\":\"low\"},\"client_metadata\":{\"root_turn_id\":\"01800000-0000-7000-8000-000000000003\",\"x-codex-turn-metadata\":\"{\\\"installation_id\\\":\\\"01800000-0000-4000-8000-000000000001\\\",\\\"session_id\\\":\\\"01800000-0000-7000-8000-000000000002\\\",\\\"thread_id\\\":\\\"01800000-0000-7000-8000-000000000002\\\",\\\"agent_name\\\":\\\"/root\\\",\\\"turn_id\\\":\\\"01800000-0000-7000-8000-000000000003\\\",\\\"window_id\\\":\\\"01800000-0000-7000-8000-000000000002:0\\\",\\\"window_number\\\":0,\\\"context_window_id\\\":\\\"01800000-0000-7000-8000-000000000004\\\",\\\"request_kind\\\":\\\"turn\\\",\\\"root_turn_id\\\":\\\"01800000-0000-7000-8000-000000000003\\\",\\\"thread_source\\\":\\\"user\\\",\\\"turn_trigger\\\":\\\"exec\\\",\\\"sandbox\\\":\\\"none\\\",\\\"sandbox_mode\\\":\\\"danger-full-access\\\",\\\"auto_review_enabled\\\":false,\\\"node_repl_auto_review_required\\\":false,\\\"node_repl_disabled\\\":false,\\\"turn_started_at_unix_ms\\\":1800000000000,\\\"analytics_enabled\\\":true,\\\"model\\\":\\\"gpt-5.6-sol\\\",\\\"reasoning_effort\\\":\\\"xhigh\\\"}\",\"thread_id\":\"01800000-0000-7000-8000-000000000002\",\"session_id\":\"01800000-0000-7000-8000-000000000002\",\"x-codex-installation-id\":\"01800000-0000-4000-8000-000000000001\",\"x-codex-window-id\":\"01800000-0000-7000-8000-000000000002:0\",\"turn_id\":\"01800000-0000-7000-8000-000000000003\"}}"
+    }
+  ]
+}

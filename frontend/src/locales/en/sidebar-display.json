@@ -1,0 +1,21 @@
+{
+  "sidebarDisplay": {
+    "title": "Sidebar display",
+    "menu": "Sidebar display",
+    "customize": "Customize sidebar",
+    "description": "Choose which pages appear in the sidebar. Your draft updates the preview immediately and takes effect after saving.",
+    "scope": "Only this account’s menu in this browser changes, not its permissions.",
+    "summary": "Sidebar pages",
+    "counts": "{{visible}} visible · {{hidden}} hidden · {{total}} total",
+    "visible": "Visible",
+    "hidden": "Hidden",
+    "preview": "Sidebar preview",
+    "previewHint": "updates as you edit",
+    "previewEmpty": "No pages are visible",
+    "unavailable": "Sidebar preferences cannot be saved right now.",
+    "save": "Save sidebar preferences",
+    "reset": "Show all",
+    "saved": "Sidebar preferences saved.",
+    "saveFailed": "Could not save sidebar preferences."
+  }
+}

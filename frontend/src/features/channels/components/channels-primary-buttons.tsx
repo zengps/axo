@@ -1,0 +1,65 @@
+import { lazy, Suspense, useState } from 'react';
+import { IconPlus, IconUpload, IconArrowsSort, IconSettings, IconScale, IconListCheck } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from '@tanstack/react-router';
+import { Button } from '@/components/ui/button';
+import { PermissionGuard } from '@/components/permission-guard';
+import { useHorizontalScroll } from '@/hooks/use-horizontal-scroll';
+import { useChannels } from '../context/channels-context';
+
+const ChannelModelAssociationDialog = lazy(() => import('./channel-model-association-dialog').then((m) => ({ default: m.ChannelModelAssociationDialog })));
+
+export function ChannelsPrimaryButtons() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { setOpen } = useChannels();
+  const scrollRef = useHorizontalScroll<HTMLDivElement>();
+  const [associationCheckOpen, setAssociationCheckOpen] = useState(false);
+
+  return (
+    <div ref={scrollRef} className='flex gap-2 overflow-x-auto md:overflow-x-visible'>
+      <PermissionGuard requiredSystemScope='read_channels'>
+        <Button variant='outline' className='shrink-0 space-x-1' onClick={() => setAssociationCheckOpen(true)} data-testid='channel-model-association-button'>
+          <IconListCheck size={18} /> <span>{t('channels.associationCheck.title')}</span>
+        </Button>
+      </PermissionGuard>
+      {associationCheckOpen && <Suspense fallback={<span role='status' className='shrink-0 text-sm text-muted-foreground'>{t('common.loading')}</span>}><ChannelModelAssociationDialog onOpenChange={setAssociationCheckOpen} /></Suspense>}
+
+      <PermissionGuard requiredSystemScope='read_settings'>
+        {/* Load Balancing Strategy - navigate to system retry configuration */}
+        <Button
+          variant='outline'
+          className='shrink-0 space-x-1'
+          onClick={() => navigate({ to: '/system', search: { tab: 'retry' } })}
+        >
+          <span>{t('channels.loadBalancingStrategy')}</span> <IconScale size={18} />
+        </Button>
+      </PermissionGuard>
+
+      <PermissionGuard requiredSystemScope='read_settings'>
+        <Button variant='outline' className='shrink-0 space-x-1' onClick={() => setOpen('channelSettings')}>
+          <span>{t('channels.actions.settings')}</span> <IconSettings size={18} />
+        </Button>
+      </PermissionGuard>
+
+      <PermissionGuard requiredScope='write_channels'>
+        <>
+          {/* Bulk Import - requires write_channels permission */}
+          <Button variant='outline' className='shrink-0 space-x-1' onClick={() => setOpen('bulkImport')}>
+            <span>{t('channels.importChannels', '批量导入')}</span> <IconUpload size={18} />
+          </Button>
+
+          {/* Bulk Ordering - requires write_channels permission */}
+          <Button variant='outline' className='shrink-0 space-x-1' onClick={() => setOpen('bulkOrdering')}>
+            <span>{t('channels.orderChannels')}</span> <IconArrowsSort size={18} />
+          </Button>
+
+          {/* Add Channel - requires write_channels permission */}
+          <Button className='shrink-0 space-x-1' onClick={() => setOpen('add')} data-testid='add-channel-button'>
+            <span>{t('channels.addChannel')}</span> <IconPlus size={18} />
+          </Button>
+        </>
+      </PermissionGuard>
+    </div>
+  );
+}
