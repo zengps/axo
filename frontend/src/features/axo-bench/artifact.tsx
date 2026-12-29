@@ -5,17 +5,14 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useArtifact, type Scope } from './data';
 
-// The outer frame owns the navigation policy. A sandboxed child can otherwise
-// navigate its own browsing context even when connect-src and top navigation are blocked.
-const policy = `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
+// Keep the preview in one sandboxed document. A nested srcdoc iframe can be
+// rejected by Chromium's parent CSP and leave an otherwise valid work blank.
+const policy = `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`;
 const privateDocument = `<meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off">`;
 
 function previewDocument(html: string) {
-  const inner = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}; frame-src 'none'">${privateDocument}
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">${privateDocument}
     <script>addEventListener('click',e=>{if(e.target.closest?.('a[href],area[href]'))e.preventDefault()},true)</script>${html}`;
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}; frame-src about:">${privateDocument}
-    <style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%}</style>
-    <iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${inner.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>`;
 }
 
 export function Artifact({ scope, id }: { scope: Scope; id: string }) {
