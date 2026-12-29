@@ -20,6 +20,15 @@ import (
 	"github.com/looplj/axonhub/llm/transformer/shared"
 )
 
+type capacitySpillMode uint8
+
+const (
+	capacitySpillNone capacitySpillMode = iota
+	capacitySpillPortable
+	capacitySpillResponsesTools
+	capacitySpillOMPHistory
+)
+
 // One request's existing authorized order. A reservation is not an upstream
 // attempt: the raw middleware takes its slot only after transformation succeeds.
 type failoverCapacity struct {
@@ -28,6 +37,7 @@ type failoverCapacity struct {
 	metrics    *ChannelLimiterMetrics
 	quota      ProviderQuotaStatusProvider
 	settings   *biz.QuotaEnforcementSettings
+	mode       capacitySpillMode
 	order      []*ChannelModelsCandidate
 	balancer   *LoadBalancer
 	choose     bool
@@ -41,16 +51,53 @@ func automaticSelector(s CandidateSelector) *DefaultSelector {
 	return selector
 }
 
-func (s *PersistenceState) canSpillAtAdmission(ctx context.Context, req *llm.Request) bool {
-	if s.capacity.manager == nil || s.APIKey == nil || s.APIKey.ManagedRecipientID != nil || s.managedResponseChannelID != 0 || s.Proxy != nil || automaticSelector(s.CandidateSelector) == nil || IsSingleProbe(ctx) || contexts.GetSourceOrDefault(ctx, entrequest.SourceAPI) != entrequest.SourceAPI || req == nil || len(req.Messages) == 0 || !portableRoutingHistory(req) {
-		return false
+func (s *PersistenceState) admissionSpillMode(ctx context.Context, req *llm.Request) capacitySpillMode {
+	if s.capacity.manager == nil || s.APIKey == nil || s.APIKey.ManagedRecipientID != nil || s.managedResponseChannelID != 0 || s.Proxy != nil || automaticSelector(s.CandidateSelector) == nil || IsSingleProbe(ctx) || contexts.GetSourceOrDefault(ctx, entrequest.SourceAPI) != entrequest.SourceAPI || req == nil || len(req.Messages) == 0 {
+		return capacitySpillNone
 	}
+	mode := capacitySpillPortable
 	for _, tool := range req.Tools {
-		if tool.Type != "function" && tool.Type != "custom" {
+		switch tool.Type {
+		case llm.ToolTypeFunction:
+		case llm.ToolTypeResponsesCustomTool:
+			mode = capacitySpillResponsesTools
+		default:
+			return capacitySpillNone
+		}
+	}
+	if mode == capacitySpillPortable && containsResponseCustomToolMessages(req.Messages) {
+		mode = capacitySpillResponsesTools
+	}
+	if portableRoutingHistory(req) {
+		return mode
+	}
+	// OMP Messages can carry inline reasoning from previous Responses turns.
+	// Reuse the same journal conversion on equivalent HTTP Responses routes;
+	// references, compaction, redactions and hosted tools still pin the turn.
+	if mode == capacitySpillPortable && s.AXOOriginalRaw != nil && req.APIFormat == llm.APIFormatAnthropicMessage && portableHistory(req, true) {
+		return capacitySpillOMPHistory
+	}
+	return capacitySpillNone
+}
+
+func (s *PersistenceState) sparePreservesTurn(ctx context.Context, req *llm.Request, first, spare *ChannelModelsCandidate) bool {
+	switch s.capacity.mode {
+	case capacitySpillResponsesTools:
+		// A different outbound family can drop custom tool calls and results.
+		if !s.httpResponsesRoute(ctx, req, spare) {
+			return false
+		}
+	case capacitySpillOMPHistory:
+		if duduCandidateSite(first) || duduCandidateSite(spare) ||
+			first.Models[0].ActualModel != spare.Models[0].ActualModel ||
+			axo.ChannelConfigFor(first.Channel.Channel).OMPHistoryCompatibility != axo.ChannelConfigFor(spare.Channel.Channel).OMPHistoryCompatibility ||
+			!s.httpResponsesRoute(ctx, req, first) || !s.httpResponsesRoute(ctx, req, spare) {
 			return false
 		}
 	}
-	return true
+	// A free slot is not a reason to force a compaction the selected route
+	// would not require. Explicitly attempted routes keep their normal guard.
+	return !s.ompAtTurnLimit || !s.candidateHitsOMPTurnGuard(ctx, req, spare) || s.candidateHitsOMPTurnGuard(ctx, req, first)
 }
 
 func (a *failoverCapacity) setOrder(lb *LoadBalancedSelector, settings *biz.QuotaEnforcementSettings) {
@@ -107,10 +154,11 @@ func (s *PersistenceState) ompContinuity(ctx context.Context, model string) (biz
 }
 
 func (s *PersistenceState) candidateHitsOMPTurnGuard(ctx context.Context, req *llm.Request, c *ChannelModelsCandidate) bool {
-	if c == nil || c.Channel == nil || c.Channel.Channel == nil || len(c.Models) == 0 ||
-		!ompTurnChannel(c.Channel.Channel) || duduCandidateSite(c) {
-		return false
-	}
+	return c != nil && c.Channel != nil && c.Channel.Channel != nil && len(c.Models) > 0 &&
+		ompTurnChannel(c.Channel.Channel) && !duduCandidateSite(c) && s.httpResponsesRoute(ctx, req, c)
+}
+
+func (s *PersistenceState) httpResponsesRoute(ctx context.Context, req *llm.Request, c *ChannelModelsCandidate) bool {
 	resolved := *c
 	(&PersistentOutboundTransformer{state: s}).refreshCandidateAPIFormat(ctx, &resolved, 0, req)
 	out, ok := selectOutboundForCandidate(&resolved).(*responses.OutboundTransformer)
@@ -143,7 +191,7 @@ func (s *PersistenceState) preferFullHistory(ctx context.Context, req *llm.Reque
 	model := capped.Models[0].ActualModel
 	previous := 0
 	onlyPrevious := false
-	if !s.capacity.choose {
+	if !s.capacity.choose || s.capacity.mode == capacitySpillOMPHistory {
 		// Keep provider-bound state (references, hosted tools, redacted/compact
 		// blocks) pinned. Signed reasoning alone can avoid an unpinned capped
 		// route: a non-sticky capped first choice is already an arbitrary peer.
@@ -177,6 +225,7 @@ func (s *PersistenceState) preferFullHistory(ctx context.Context, req *llm.Reque
 	for i := 1; i < len(tail); i++ {
 		c := tail[i]
 		if !s.spareReady(ctx, req, c) || (onlyPrevious && c.Channel.ID != previous) ||
+			s.capacity.choose && !s.sparePreservesTurn(ctx, req, capped, c) ||
 			c.Models[0].ActualModel != model || ompTurnChannel(c.Channel.Channel) || duduCandidateSite(c) ||
 			!lb.StickyCandidateHealthy(ctx, c, s.OriginalModel, stream) {
 			continue
@@ -310,7 +359,7 @@ func (s *PersistenceState) reserveFailoverCapacity(ctx context.Context, req *llm
 		seen[c.Channel.ID] = true
 	}
 	for _, c := range pool {
-		if seen[c.Channel.ID] || !s.spareReady(ctx, req, c) {
+		if seen[c.Channel.ID] || !s.spareReady(ctx, req, c) || !s.sparePreservesTurn(ctx, req, first, c) {
 			continue
 		}
 		seen[c.Channel.ID] = true

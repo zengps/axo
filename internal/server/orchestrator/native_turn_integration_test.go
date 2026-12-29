@@ -718,7 +718,8 @@ func TestNativeTurnOMPFullHistorySelection(t *testing.T) {
 				req.Messages[1].RedactedReasoningContent = lo.ToPtr("redacted")
 			}
 			s.ompAtTurnLimit = ompHistoryAtLimit(raw, req)
-			s.capacity.choose = s.canSpillAtAdmission(ctx, req)
+			s.capacity.mode = s.admissionSpillMode(ctx, req)
+			s.capacity.choose = s.capacity.mode != capacitySpillNone
 			before, err := json.Marshal(req)
 			require.NoError(t, err)
 			s.preferFullHistory(ctx, req)
@@ -797,10 +798,10 @@ func TestNativeTurnOMPFullHistorySelectionMultiPeer(t *testing.T) {
 			raw := &httpclient.Request{Path: "/v1/messages", APIFormat: llm.APIFormatAnthropicMessage.String()}
 			s := &PersistenceState{
 				APIKey: key, AXOOriginalRaw: raw, OriginalModel: "any", CandidateSelector: &DefaultSelector{},
-				RequestService: biz.NewRequestService(nil, xcache.Config{Mode: xcache.ModeMemory}, nil, nil, nil, nil),
-				RoutingPolicy:  EffectiveRoutingPolicy{LoadBalancerStrategy: biz.LoadBalancerStrategyFailover, TraceStickyMode: biz.TraceStickyPreferPreviousChannel},
+				RequestService:          biz.NewRequestService(nil, xcache.Config{Mode: xcache.ModeMemory}, nil, nil, nil, nil),
+				RoutingPolicy:           EffectiveRoutingPolicy{LoadBalancerStrategy: biz.LoadBalancerStrategyFailover, TraceStickyMode: biz.TraceStickyPreferPreviousChannel},
 				ChannelModelsCandidates: candidates,
-				capacity: failoverCapacity{manager: NewChannelLimiterManager(), tracker: NewChannelRequestTracker()},
+				capacity:                failoverCapacity{manager: NewChannelLimiterManager(), tracker: NewChannelRequestTracker()},
 			}
 			if prevCh != 0 {
 				s.Request = &ent.Request{ID: 6, ProjectID: 4, APIKeyID: 3, TraceID: 5}
@@ -815,7 +816,8 @@ func TestNativeTurnOMPFullHistorySelectionMultiPeer(t *testing.T) {
 			req := &llm.Request{Model: "any", Messages: ompMessageHistory(108)}
 			req.Messages[1].ReasoningSignature = lo.ToPtr("opaque")
 			s.ompAtTurnLimit = ompHistoryAtLimit(raw, req)
-			s.capacity.choose = s.canSpillAtAdmission(ctx, req)
+			s.capacity.mode = s.admissionSpillMode(ctx, req)
+			s.capacity.choose = s.capacity.mode != capacitySpillNone
 			require.False(t, s.capacity.choose)
 			s.preferFullHistory(ctx, req)
 			require.Equal(t, tc.want, lo.Map(s.ChannelModelsCandidates, func(c *ChannelModelsCandidate, _ int) int { return c.Channel.ID }))
@@ -897,6 +899,54 @@ func TestNativeTurnOMPColdSignedHistoryFailover(t *testing.T) {
 	require.Len(t, calls, 1, "fails over directly to healthy uncapped peer without hitting capped primary")
 	require.Equal(t, goodRow.ID, f.db.Request.Query().OnlyX(f.fixture).ChannelID)
 	require.Zero(t, f.keys.calls.Load(), "capped route must not be dispatched when uncapped peers succeed")
+}
+
+func TestNativeTurnOMPSignedHistorySpillsToCompatibleCapacity(t *testing.T) {
+	f := newNativeIntegrationFixture(t, nativeIntegrationOptions{
+		protocol: "messages", defaultOff: true, noSupport: true, initialStatus: http.StatusOK, initialBody: nativeIntegrationAnswer,
+	})
+	enableFixtureOMP(t, f)
+	limit := &objects.ChannelRateLimit{MaxConcurrent: new(int64(1))}
+	f.ch.OrderingWeight = 100
+	f.ch.Settings.RateLimit = limit
+	add := func(name, model string, weight int) *biz.Channel {
+		settings := &objects.ChannelSettings{
+			ModelMappings: []objects.ModelMapping{{From: nativeIntegrationAlias, To: model}},
+			RateLimit:     limit,
+		}
+		row := f.db.Channel.Create().SetName(name).SetType(channel.TypeOpenaiResponses).SetStatus(channel.StatusEnabled).
+			SetBaseURL(f.ch.BaseURL).SetCredentials(objects.ChannelCredentials{APIKey: "fixture-" + name}).SetSettings(settings).
+			SetSupportedModels([]string{model}).SetDefaultTestModel(model).SetOrderingWeight(weight).SaveX(f.fixture)
+		ch, err := f.o.ChannelService.GetChannel(f.fixture, row.ID)
+		require.NoError(t, err)
+		ch.HTTPClient = f.ch.HTTPClient
+		f.key.Profiles.Profiles[0].ChannelIDs = append(f.key.Profiles.Profiles[0].ChannelIDs, row.ID)
+		f.key.Edges.Project.Profiles.Profiles[0].ChannelIDs = append(f.key.Edges.Project.Profiles.Profiles[0].ChannelIDs, row.ID)
+		return ch
+	}
+	wrongModel := add("other-model", "different-fixture-model", 90)
+	spare := add("spare", nativeIntegrationModel, 1)
+	f.o.ChannelService.SetEnabledChannelsForTest([]*biz.Channel{f.ch, wrongModel, spare})
+	f.o.failoverLoadBalancer = NewLoadBalancer(f.o.SystemService, f.o.ChannelService, NewWeightStrategy())
+	require.NoError(t, f.o.SystemService.SetRetryPolicy(f.fixture, &biz.RetryPolicy{
+		Enabled: false, LoadBalancerStrategy: biz.LoadBalancerStrategyFailover,
+	}))
+	lim := f.o.channelLimiterManager.GetOrCreate(f.ch)
+	require.True(t, lim.tryAcquire())
+	defer lim.Release()
+	const history = `{"role":"user","content":"earlier task"},{"role":"assistant","content":[{"type":"thinking","thinking":"plan","signature":"gAAAAABfixture"},{"type":"text","text":"prior work"}]}`
+	req := f.request()
+	req.Body = fmt.Appendf(nil, `{"model":%q,"max_tokens":128,"messages":[%s,{"role":"user","content":"latest task"}]}`, nativeIntegrationAlias, history)
+	result, err := f.o.Process(f.ctx, req)
+	require.NoError(t, err)
+	require.Contains(t, string(result.ChatCompletion.Body), "native final answer")
+	calls := f.snapshot()
+	require.Len(t, calls, 1, "pre-dispatch redirection does not spend a retry")
+	require.Equal(t, nativeIntegrationModel, calls[0].model)
+	require.Equal(t, "/v1/responses", calls[0].path)
+	require.Equal(t, nativeIntegrationHash([]byte("Bearer fixture-spare")), calls[0].headers["Authorization"])
+	require.Contains(t, calls[0].input, nativeIntegrationJSONHash([]byte(`{"type":"reasoning","encrypted_content":"gAAAAABfixture","summary":[{"type":"summary_text","text":"plan"}]}`)))
+	require.Equal(t, spare.ID, f.db.RequestExecution.Query().OnlyX(f.fixture).ChannelID)
 }
 
 func TestNativeTurnOMPBeforeDispatch(t *testing.T) {

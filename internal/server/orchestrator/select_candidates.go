@@ -110,7 +110,8 @@ func selectCandidates(inbound *PersistentInboundTransformer, quotaProvider Provi
 			)
 			balanced.excludedDuduID = inbound.state.duduExcludedID
 			balanced.preOutput = inbound.state.preOutput != nil
-			balanced.captureCapacityOrder = inbound.state.canSpillAtAdmission(ctx, llmRequest)
+			inbound.state.capacity.mode = inbound.state.admissionSpillMode(ctx, llmRequest)
+			balanced.captureCapacityOrder = inbound.state.capacity.mode != capacitySpillNone
 			selector = balanced
 		}
 
@@ -217,7 +218,9 @@ func (a routingGroupAdmission) allows(c *ChannelModelsCandidate) bool {
 
 type groupRouteUnavailable struct{}
 
-func (groupRouteUnavailable) Error() string        { return "selected channel is no longer available in this routing group" }
+func (groupRouteUnavailable) Error() string {
+	return "selected channel is no longer available in this routing group"
+}
 func (groupRouteUnavailable) LocalAdmission() bool { return true }
 func (groupRouteUnavailable) LocalSkip() bool      { return true }
 func (groupRouteUnavailable) Unwrap() error        { return ErrNoAvailableCandidates }
