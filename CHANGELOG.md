@@ -8,10 +8,9 @@
 - **专项测试与保活**：拉开运行状态和任务名的间距，窄屏自动换行。
 - **凭据提醒**：区分 Codex 登录失效、额度暂不可查与数据过期。刷新成功后清除提示。
 - **故障转移**：换渠道前参考并发请求刚返回的结果，不改变重试上限和原有偏好。
-- **健康统计**：跨时段的调用按结束时间计入，无调用的时段留空；分组展示每条请求的最近结果。
+- **渠道健康条**：没有调用的时段保留浅灰格。有调用时，悬停可看调用次数、成功率、首字延迟和吞吐率；单次检查只显示结果和耗时。跨时段的调用仍按结束时间计入，分组仍展示每条请求的最近结果。
 
 ## 其他变更记录
-
 - Channels now count active Bench and keepalive calls without reserving regular traffic slots.
 - Parallel Codex title requests still appear in the request log but no longer count as task replies or trigger premature archiving of Bench results.
 - Bench shows open client windows separately so a finished task no longer looks like it is still running.

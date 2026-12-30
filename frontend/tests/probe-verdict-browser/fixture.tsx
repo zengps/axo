@@ -8,7 +8,7 @@ import { useChannelMonitorHealth, type Sample } from '@/features/axo-monitor/dat
 import ChannelsProvider, { useChannels } from '@/features/channels/context/channels-context';
 import { ChannelsAPIKeyManagementDialog } from '@/features/channels/components/channels-api-key-management-dialog';
 import { channelSchema } from '@/features/channels/data/schema';
-import { channel, points, sample } from './data.mjs';
+import { channel, points, sample, timestamp } from './data.mjs';
 
 const fixtureChannel = channelSchema.parse(channel);
 const queryClient = new QueryClient({
@@ -20,6 +20,17 @@ function Health() {
   return (
     <section className='space-y-4' aria-label='渠道健康'>
       {health.error && <p role='alert'>{String(health.error)}</p>}
+      <div data-testid='health-empty'><ChannelHealthCell points={[]} /></div>
+      <div data-testid='health-mixed'>
+        <ChannelHealthCell
+          now={timestamp}
+          points={[
+            { timestamp: timestamp / 1000 - 120, totalRequestCount: 3, successRequestCount: 2 },
+            { timestamp: timestamp / 1000 - 60, totalRequestCount: 0, successRequestCount: 0 },
+          ]}
+          keepalives={[{ id: 'recent', ok: true, probed_at: timestamp, model: 'fixture-model', latency_ms: 500 }]}
+        />
+      </div>
       {[7001, 7002, 7003].map((id) => (
         <div key={id} data-testid={`health-${id}`}>
           <ChannelHealthCell points={points} monitor={health.data?.[id]} />

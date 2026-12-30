@@ -116,10 +116,27 @@ try {
     return text;
   }
 
+  const idle = page.getByTestId('health-empty').locator('[aria-hidden="true"]');
+  await expect(idle).toHaveCount(15);
+  await expect(idle.first()).toBeVisible();
+  await expect(idle.first()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const mixed = page.getByTestId('health-mixed').locator(':scope > div > *');
+  await expect(mixed).toHaveCount(15);
+  await expect(mixed.nth(12)).toHaveClass(/bg-yellow-500/);
+  await expect(mixed.nth(13)).toHaveAttribute('aria-hidden', 'true');
+  await expect(mixed.last()).toHaveClass(/bg-blue-500/);
+  await mixed.nth(13).hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
+  const partial = await tooltip(mixed.nth(12), '66.7%');
+  assert.match(partial, /调用次数\s*3/);
+  assert.doesNotMatch(partial, /来源|探针|吞吐率|首字延迟/);
+  const single = await tooltip(mixed.last(), '成功 · 500ms');
+  assert.doesNotMatch(single, /来源|保活|调用次数|吞吐率|fixture-model/);
+
   for (const [id, label, color, latency] of [
-    [7001, '探针不适用', 'bg-muted-foreground/40', '1.3s'],
-    [7002, '最近探测失败', 'bg-red-500', '425ms'],
-    [7003, '最近探测成功', 'bg-green-500', '2.0s'],
+    [7001, '不适用', 'bg-muted-foreground/40', '1.3s'],
+    [7002, '失败', 'bg-red-500', '425ms'],
+    [7003, '成功', 'bg-green-500', '2.0s'],
   ]) {
     const cell = page.getByTestId(`health-${id}`);
     const trigger = cell.getByLabel(label, { exact: true });
@@ -130,14 +147,22 @@ try {
     assert.equal(await ticks.nth(1).getAttribute('aria-label'), label, 'monitor stays chronologically between request buckets');
     await expect(ticks.nth(0)).toHaveClass(/bg-green-500/);
     await expect(ticks.nth(2)).toHaveClass(/bg-red-500/);
-    const text = await tooltip(trigger, label);
+    if (id === 7001) {
+      const stats = await tooltip(ticks.first(), '20.0 tok/s');
+      assert.match(stats, /调用次数\s*10/);
+      assert.match(stats, /成功率\s*100\.0%/);
+      assert.match(stats, /首字延迟\s*120ms/);
+      assert.doesNotMatch(stats, /来源|探针|统计时间/);
+    }
+    const text = await tooltip(trigger, `${label} · ${latency}`);
     await trigger.focus();
     const keyboardTooltip = page.locator('[data-slot="tooltip-content"]');
-    await expect(keyboardTooltip.locator(':scope > div').first()).toHaveText(label);
+    await expect(keyboardTooltip.locator(':scope > div').first()).toHaveText(`${label} · ${latency}`);
     await expect(keyboardTooltip.locator(':scope > div').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(keyboardTooltip).toHaveCount(0);
-    assert.ok(text.includes(model) && text.includes(`12-04 12:30:15 · ${latency}`), text);
+    assert.ok(!text.includes(model));
+    assert.doesNotMatch(text, /来源|监控|探针|探测|调用次数/);
     evidence.health.push({ label, color, tooltip: text });
   }
 

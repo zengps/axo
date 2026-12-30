@@ -75,7 +75,7 @@ const render = (stats, snapshotStatus = 'fresh') => {
   // The same two history buckets and monitor marker must survive every live state.
   assert.match(html, /<div\b[^>]*\bbg-green-500\b/, 'successful historical bucket');
   assert.match(html, /<div\b[^>]*\bbg-gray-200\b/, 'empty historical bucket');
-  assert.match(html, /aria-label="Last probe failed"/, 'last monitor result');
+  assert.match(html, /aria-label="Failed"[^>]*data-health-source="monitor"/, 'last monitor result');
   return html;
 };
 

@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import { format } from 'date-fns';
 import { useTranslation } from 'react-i18next';
 import type { ChannelMonitorHealth } from '@/features/axo-monitor/data/monitor';
 import { cn } from '@/lib/utils';
@@ -17,68 +16,41 @@ interface ChannelHealthCellProps {
   now?: number;
 }
 
+// 空格只占位置，不参与统计；短历史从右侧对齐。
+const emptySlots = Array.from({ length: HEALTH_STRIP_LIMIT }, (_, index) => (
+  <div key={`empty-${index}`} aria-hidden className='h-8 w-1.5 rounded-sm bg-gray-200 dark:bg-gray-700' />
+));
+
 export const ChannelHealthCell = memo(({ points, monitor, keepalives, now }: ChannelHealthCellProps) => {
   const { t } = useTranslation();
-  const ticks = healthTicks(points, monitor, { keepalives, limit: HEALTH_STRIP_LIMIT, now });
-
-  if (ticks.length === 0) {
-    return <span aria-hidden className='h-8' />;
-  }
+  const ticks = healthTicks(points, monitor, { keepalives, now });
+  const padding = HEALTH_STRIP_LIMIT - ticks.length;
 
   return (
     <div className='flex items-center gap-0.5'>
-      {ticks.map((tick, index) => {
-        if (tick.kind === 'keepalive') {
-          const sample = tick.keepalive;
-          const label = t(sample.ok ? 'channels.columns.keepaliveOK' : 'channels.columns.keepaliveFailed');
-          const source = t('channels.columns.keepaliveSource');
-          const detail = `${format(new Date(sample.probed_at), 'MM-dd HH:mm:ss')} · ${sample.model} · ${formatDuration(sample.latency_ms)}`;
+      {emptySlots.map((empty, index) => {
+        if (index < padding) return empty;
+        const tick = ticks[index - padding];
+        if (tick.kind !== 'point') {
+          const sample = tick.kind === 'keepalive' ? tick.keepalive : tick.monitor;
+          const notApplicable = tick.kind === 'monitor' && !sample.ok && tick.monitor.not_applicable;
+          const status = notApplicable ? 'notApplicable' : sample.ok ? 'success' : 'failed';
+          const label = t(`channels.columns.healthTooltip.${status}`);
+          const successColor = tick.kind === 'keepalive' ? 'bg-blue-500' : 'bg-green-500';
           return (
-            <Tooltip key={`keepalive-${sample.id}`}>
+            <Tooltip key={tick.kind === 'keepalive' ? `keepalive-${tick.keepalive.id}` : 'monitor'}>
               <TooltipTrigger asChild>
                 <div
                   tabIndex={0}
                   role='img'
-                  aria-label={`${source}: ${label} · ${detail}`}
-                  data-health-source='keepalive'
-                  data-keepalive={sample.ok ? 'ok' : 'failed'}
-                  className={cn(
-                    'h-8 w-1.5 cursor-help rounded-sm',
-                    sample.ok ? 'bg-blue-500' : 'bg-red-500'
-                  )}
-                />
-              </TooltipTrigger>
-              <TooltipContent>
-                <div className='space-y-1 text-xs'>
-                  <div>{source}</div>
-                  <div>{label}</div>
-                  <div>{detail}</div>
-                </div>
-              </TooltipContent>
-            </Tooltip>
-          );
-        }
-        if (tick.kind === 'monitor') {
-          const sample = tick.monitor;
-          const notApplicable = !sample.ok && sample.not_applicable;
-          const label = t(notApplicable ? 'channels.dialogs.test.notApplicable' : sample.ok ? 'channels.columns.monitorOK' : 'channels.columns.monitorFailed');
-          return (
-            <Tooltip key='monitor'>
-              <TooltipTrigger asChild>
-                <span
-                  tabIndex={0}
                   aria-label={label}
-                  data-health-source='monitor'
-                  className={cn('mx-0.5 h-8 w-1.5 cursor-help rounded-sm', notApplicable ? 'bg-muted-foreground/40' : sample.ok ? 'bg-green-500' : 'bg-red-500')}
+                  data-health-source={tick.kind}
+                  data-keepalive={tick.kind === 'keepalive' ? (sample.ok ? 'ok' : 'failed') : undefined}
+                  className={cn('h-8 w-1.5 cursor-help rounded-sm', notApplicable ? 'bg-muted-foreground/40' : sample.ok ? successColor : 'bg-red-500')}
                 />
               </TooltipTrigger>
               <TooltipContent>
-                <div className='space-y-1 text-xs'>
-                  <div>{t('channels.columns.monitorSource')}</div>
-                  <div>{label}</div>
-                  <div>{sample.model}</div>
-                  <div>{format(new Date(sample.probed_at), 'MM-dd HH:mm:ss')} · {formatDuration(sample.latency_ms)}</div>
-                </div>
+                <div className='text-xs tabular-nums'>{label} · {formatDuration(sample.latency_ms)}</div>
               </TooltipContent>
             </Tooltip>
           );
@@ -86,9 +58,7 @@ export const ChannelHealthCell = memo(({ points, monitor, keepalives, now }: Cha
 
         const point = tick.point;
         const tone = probeTone(point.successRequestCount, point.totalRequestCount);
-        if (tone === 'empty') return <span key={`point-${index}`} aria-hidden className='h-8 w-1.5' />;
-
-        const probeTime = format(new Date(point.timestamp * 1000), 'MM-dd HH:mm');
+        if (tone === 'empty') return empty;
 
         return (
           <Tooltip key={`point-${index}`}>
@@ -104,13 +74,24 @@ export const ChannelHealthCell = memo(({ points, monitor, keepalives, now }: Cha
               />
             </TooltipTrigger>
             <TooltipContent>
-              <div className='space-y-1 text-xs'>
-                <div>{t('channels.columns.probeSource')}</div>
-                <div>{t('channels.columns.healthTooltip.probeTime')}: {probeTime}</div>
-                <div>{t('channels.columns.healthTooltip.successRate')}: {point.successRequestCount}/{point.totalRequestCount}</div>
-                <div>{t('channels.columns.healthTooltip.firstTokenLatency')}: {point.avgTimeToFirstTokenMs != null ? formatDuration(point.avgTimeToFirstTokenMs) : '-'}</div>
-                <div>{t('channels.columns.healthTooltip.tokensPerSecond')}: {point.avgTokensPerSecond != null ? point.avgTokensPerSecond.toFixed(1) : '-'}</div>
-              </div>
+              <dl className='grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-xs tabular-nums [&>dd]:text-right [&>dd]:font-medium'>
+                <dt>{t('channels.columns.healthTooltip.calls')}</dt>
+                <dd>{point.totalRequestCount}</dd>
+                <dt>{t('channels.columns.healthTooltip.successRate')}</dt>
+                <dd>{((point.successRequestCount / point.totalRequestCount) * 100).toFixed(1)}%</dd>
+                {point.avgTimeToFirstTokenMs != null && (
+                  <>
+                    <dt>{t('channels.columns.healthTooltip.firstTokenLatency')}</dt>
+                    <dd>{formatDuration(point.avgTimeToFirstTokenMs)}</dd>
+                  </>
+                )}
+                {point.avgTokensPerSecond != null && (
+                  <>
+                    <dt>{t('channels.columns.healthTooltip.tokensPerSecond')}</dt>
+                    <dd>{point.avgTokensPerSecond.toFixed(1)} tok/s</dd>
+                  </>
+                )}
+              </dl>
             </TooltipContent>
           </Tooltip>
         );
