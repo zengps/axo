@@ -1,6 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { graphqlRequest } from '@/gql/graphql';
-import { buildGUID, extractNumberIDAsNumber } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { useSelectedProjectId } from '@/stores/projectStore';
 import { useErrorHandler } from '@/hooks/use-error-handler';
@@ -299,44 +298,6 @@ function buildRequestExecutionsQuery(permissions: { canViewChannels: boolean }) 
       }
     }
   `;
-}
-
-// The ordinary connection stays cursor-ordered. Only look up live IDs older
-// than its first page, through the same project, filters and field permissions.
-export async function fetchOlderLiveRequests(params: {
-  activity: { apiRequestIDs?: number[]; benchRequestIDs?: number[] };
-  oldest: Request;
-  where?: { sourceIn?: string[]; statusIn?: string[] } & Record<string, unknown>;
-  projectId: string;
-  permissions: Parameters<typeof buildRequestsQuery>[0];
-  includeUserAgent: boolean;
-  signal: AbortSignal;
-}): Promise<Request[]> {
-  const { activity, oldest, where, projectId, permissions, includeUserAgent, signal } = params;
-  if (where?.statusIn && !where.statusIn.includes('processing')) return [];
-  const before = extractNumberIDAsNumber(oldest.id);
-  const idIn: string[] = [];
-  const add = (source: string, ids?: number[]) => {
-    if (!ids || (where?.sourceIn && !where.sourceIn.includes(source))) return;
-    for (const id of ids) {
-      if (id < before) idIn.push(buildGUID('Request', String(id)));
-    }
-  };
-  add('api', activity.apiRequestIDs);
-  add('test', activity.benchRequestIDs);
-  if (!idIn.length) return [];
-
-  const result = await graphqlRequest<{ requests: RequestConnection }>(
-    buildRequestsQuery(permissions, includeUserAgent),
-    {
-      first: Math.min(idIn.length, 1000),
-      where: { ...where, projectID: projectId, status: 'processing', idIn },
-      orderBy: { field: 'CREATED_AT', direction: 'DESC' },
-    },
-    { 'X-Project-ID': projectId },
-    { signal }
-  );
-  return requestConnectionSchema.parse(result.requests).edges.map((edge) => edge.node);
 }
 
 // Query hooks

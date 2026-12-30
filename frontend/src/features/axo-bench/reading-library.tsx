@@ -26,14 +26,13 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import type { BenchIndex, Run, Scope } from './data';
+import type { BenchIndex, Scope } from './data';
 import {
   PAPER_CATEGORY,
   KEEPALIVE_MAX_FOLLOW_UPS,
   KEEPALIVE_MAX_TASKS,
   KEEPALIVE_MIN_TASKS,
   collectCategoryChoices,
-  computeTaskStatsById,
   taskDifficulty,
   deriveTaskTitle,
   formatElapsedMs,
@@ -114,26 +113,30 @@ function draftTitle(task: Pick<KeepaliveTaskDraft, 'text'>, fallback: string): s
   return deriveTaskTitle(task.text) || fallback;
 }
 
+export function TaskLevelBadge({ level, title, className }: { level: KeepaliveDifficultyLevel; title?: string; className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <Badge
+      variant='outline'
+      data-keepalive-level={level}
+      title={title}
+      className={cn(
+        'px-1.5 py-0 text-[10px] font-medium',
+        level === 'easy' && 'border-emerald-500/45 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+        level === 'medium' && 'border-sky-500/45 bg-sky-500/10 text-sky-700 dark:text-sky-300',
+        level === 'complex' && 'border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300',
+        className
+      )}
+    >
+      {t(`reading.stats.level.${level}`)}
+    </Badge>
+  );
+}
+
 function LevelBadge({ stats, className }: { stats: KeepaliveSampleStats; className?: string }) {
   const { t } = useTranslation();
   if (stats.levelStatus === 'no_samples') return null;
-  if (stats.levelStatus === 'ready' && stats.level) {
-    return (
-      <Badge
-        variant='outline'
-        data-keepalive-level={stats.level}
-        className={cn(
-          'px-1.5 py-0 text-[10px] font-medium',
-          stats.level === 'easy' && 'border-emerald-500/45 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-          stats.level === 'medium' && 'border-sky-500/45 bg-sky-500/10 text-sky-700 dark:text-sky-300',
-          stats.level === 'complex' && 'border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300',
-          className
-        )}
-      >
-        {t(`reading.stats.level.${stats.level}`)}
-      </Badge>
-    );
-  }
+  if (stats.level) return <TaskLevelBadge level={stats.level} className={className} />;
   if (stats.levelStatus === 'unknown') {
     return (
       <Badge
@@ -333,12 +336,12 @@ function BreakdownTable({
 export function ReadingLibrary({
   scope,
   library,
-  runs,
+  statsByTaskId,
   onChange,
 }: {
   scope: Scope;
   library: Library;
-  runs?: Run[];
+  statsByTaskId: ReadonlyMap<string, TaskStatsSummary>;
   onChange: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
@@ -354,7 +357,6 @@ export function ReadingLibrary({
     ]);
     return { signature, rows };
   }, [library]);
-  const statsByTaskId = useMemo(() => computeTaskStatsById(runs ?? []), [runs]);
 
   const [open, setOpen] = useState(false);
   const [difficulty, setDifficulty] = useState<KeepaliveDifficultyLevel | 'all'>('all');

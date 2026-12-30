@@ -52,10 +52,18 @@ const reading = (id, seconds, ok) => ({ id, probed_at: (end + seconds) * 1000, o
 
 test('keepalive failures and successes share the time axis without replacing newer monitor results', () => {
   const keepalives = [reading('new', 60, true), reading('old', -120, false), reading('expired', -3800, true)];
-  const ticks = healthTicks(points, { probed_at: (end + 20) * 1000 }, { keepalives });
+  const ticks = healthTicks(points, { probed_at: (end + 20) * 1000 }, { keepalives, now: end * 1000 });
   assert.equal(ticks.length, 15);
   assert.deepEqual(ticks.slice(-4).map(t => t.kind === 'keepalive' ? t.keepalive.ok : t.kind), [false, 'point', 'monitor', true]);
-  assert.equal(ticks[0].point.timestamp, points[1].timestamp);
+  assert.equal(ticks[0].kind, 'keepalive');
+  assert.equal(ticks[0].keepalive.id, 'expired');
+});
+
+test('keepalive samples use their own one-day freshness window even when probe buckets are shorter', () => {
+  const keepalives = [reading('older-than-buckets', -4200, true), reading('expired', -86401, false)];
+  const ticks = healthTicks(points, undefined, { keepalives, now: end * 1000 });
+  assert.ok(ticks.some((tick) => tick.kind === 'keepalive' && tick.keepalive.id === 'older-than-buckets'));
+  assert.equal(ticks.some((tick) => tick.kind === 'keepalive' && tick.keepalive.id === 'expired'), false);
 });
 
 test('no probe history uses a one-day horizon, and a single visible slot only shows the latest result', () => {

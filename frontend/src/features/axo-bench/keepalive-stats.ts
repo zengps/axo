@@ -153,15 +153,17 @@ export function deriveTaskTitle(text: string, maxChars = 48): string {
   return `${runes.slice(0, Math.max(1, maxChars - 1)).join('')}…`;
 }
 
+export function findKeepaliveTask(run: Pick<Run, 'task_id' | 'task_number'>, tasks: readonly NormalizedKeepaliveTask[]) {
+  // Task numbers can be reused. Only legacy records without an ID may use the position.
+  if (run.task_id) return tasks.find((item) => item.id === run.task_id);
+  return run.task_number && run.task_number > 0 ? tasks[run.task_number - 1] : undefined;
+}
+
 export function keepaliveRunTitle(
   run: Pick<Run, 'task_id' | 'task_number' | 'task_category' | 'question'>,
   tasks: readonly NormalizedKeepaliveTask[]
 ): string {
-  const task = run.task_id
-    ? tasks.find((item) => item.id === run.task_id)
-    : run.task_number && run.task_number > 0
-      ? tasks[run.task_number - 1]
-      : undefined;
+  const task = findKeepaliveTask(run, tasks);
   if (task) return task.title;
 
   const legacyQuestion = run.question?.trim() ?? '';

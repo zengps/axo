@@ -803,7 +803,9 @@ test('/bench renders monitor-like status without output/preview, keeps controls 
     runs: initialIndex.runs.map((item) =>
       item.id === 'run-active'
         ? { ...item, question: 'private-paper.pdf · 任务 1', task_id: 'keepalive-paper', task_number: 1, task_category: '论文' }
-        : item
+        : item.id === 'run-fail'
+          ? { ...item, task_id: 'removed', task_number: 1, task_category: '交通系统', task_message_count: 2 }
+          : item
     ),
     library: {
       papers: [{ id: 'paper-id', name: 'private-paper.pdf' }],
@@ -982,8 +984,8 @@ test('/bench renders monitor-like status without output/preview, keeps controls 
   assert.match(html, /data-bench-account-id="acct-1"/);
   assert.match(html, /data-bench-account-id="acct-2"/);
   assert.doesNotMatch(html, /#(?:[0-9]|acct-)/);
-  // Failure reason and schedule error are visible inline.
-  assert.match(html, /upstream 429 rate limited/);
+  // The regular bench still shows the failure reason and schedule error inline.
+  assert.match(html, /data-bench-failure-reason="true"[^>]*>[^]*?upstream 429 rate limited/);
   assert.match(html, /last trigger delayed/);
   // Link to AXO Works exists without embedding gallery inside /bench.
   assert.match(html, /href="\/bench-works"/);
@@ -1143,6 +1145,7 @@ test('/bench renders monitor-like status without output/preview, keeps controls 
   assert.deepEqual(client.getQueryData(['bench', keepaliveScope, 'index']).library.tasks, keepaliveIndex.library.tasks);
   const keepaliveHtml = renderToStaticMarkup(wrap(tree));
   assert.doesNotMatch(keepaliveHtml, /data-testid="bench-(?:launch|schedule-toggle)"/);
+  assert.doesNotMatch(keepaliveHtml, /data-bench-failure-reason=|data-testid="bench-delete-run-fail"|upstream 429 rate limited|earlier timeout/);
   assert.match(keepaliveHtml, /data-testid="bench-row-run-acct-2:gpt-5"/);
   const activeKeepaliveRow = keepaliveHtml.match(
     /<section[^>]*data-bench-target-row="true"[^>]*data-bench-channel-id="acct-1"[^>]*>[\s\S]*?<\/section>/
@@ -1152,11 +1155,20 @@ test('/bench renders monitor-like status without output/preview, keeps controls 
   )?.[0];
   assert.ok(activeKeepaliveRow);
   assert.ok(groupedKeepaliveRow);
+  assert.match(groupedKeepaliveRow, /data-bench-row-state="failed"/);
+  assert.match(groupedKeepaliveRow, /data-bench-recent-strip="true"[^]*?>!<\/button>/);
+  assert.match(activeKeepaliveRow, /data-bench-recent-strip="true"[^]*?>✓<\/button>/);
+  await inspect('acct-2', 'run-fail');
+  assert.match(statusHtml(), /data-bench-inspected-run="run-fail"[^]*?upstream 429 rate limited/);
+  await inspect('acct-2', 'run-fail');
+  assert.doesNotMatch(statusHtml(), /data-bench-failure-reason=|upstream 429 rate limited/);
   assert.match(keepaliveHtml, /Unified rotation/);
   assert.match(keepaliveHtml, /data-testid="bench-group-schedule-rotation"/);
   assert.match(keepaliveHtml, /data-bench-target-row="true"/);
   assert.match(activeKeepaliveRow, /data-bench-row-state="active"/);
-  assert.match(keepaliveHtml, /研究问题与方法核查/);
+  assert.match(activeKeepaliveRow, /论文<\/span>[^]*?研究问题与方法核查<\/span>[^]*?data-keepalive-level="easy"[^>]*>Easy</);
+  assert.match(groupedKeepaliveRow, /交通系统<\/span>[^]*?data-keepalive-level="medium"[^>]*>Medium</);
+  assert.doesNotMatch(groupedKeepaliveRow, /研究问题与方法核查/);
   assert.doesNotMatch(keepaliveHtml, /private-paper\\.pdf/);
   assert.match(activeKeepaliveRow, /before:bg-sky-500/);
   assert.doesNotMatch(activeKeepaliveRow, /data-bench-phase=/);

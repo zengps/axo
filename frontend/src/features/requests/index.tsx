@@ -15,7 +15,6 @@ import {
   type TimeValue,
 } from '@/utils/date-range';
 import { useAutoRefreshInterval } from '@/hooks/use-auto-refresh-interval';
-import { useRequestPermissions } from '@/hooks/useRequestPermissions';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePaginationSearch } from '@/hooks/use-pagination-search';
 import useInterval from '@/hooks/useInterval';
@@ -27,7 +26,7 @@ import { RequestsTable, type RequestTableFilters } from './components/requests-t
 import { useCanViewRequestProxyIP } from './components/requests-columns';
 import { useRequestColumnVisibility } from './components/use-request-column-visibility';
 import { RequestsProvider } from './context';
-import { fetchOlderLiveRequests, useRequests } from './data';
+import { useRequests } from './data';
 import {
   getRequestSourceInFilter,
   parseRequestSourceFilter,
@@ -239,6 +238,7 @@ function RequestsContent() {
     {
       ...paginationArgs,
       where: whereClause,
+      // The requests resolver maps CREATED_AT to the numeric ID cursor, including on subsequent pages.
       orderBy: { field: 'CREATED_AT', direction: 'DESC' },
     },
     { includeUserAgent: columnVisibility.userAgent === true },
@@ -249,38 +249,24 @@ function RequestsContent() {
   const projectId = useSelectedProjectId();
   const user = useAuthStore((state) => state.auth.user);
   const isFirstPage = !paginationArgs.after && cursorHistory.length === 0;
-  const permissions = useRequestPermissions();
-  const includeUserAgent = columnVisibility.userAgent === true;
-  const canPin = isFirstPage && pageInfo?.hasNextPage && (!statusFilter.length || statusFilter.includes('processing'));
+  // Activity annotates visible requests only. It must never insert or reorder rows.
   const sampleActivity = !!projectId && user?.isOwner === true && !isPlaceholderData && !isError &&
-    (canPin || requests.some((r) => r.status === 'processing'));
-  // Refresh after the page arrives, without blocking the ordinary log on a live sample.
+    requests.some((r) => r.status === 'processing');
   const { data: sample, isError: activityFailed, refetch: refreshActivity } = useQuery({
-    queryKey: ['request-activity', projectId, user?.id, whereClause, permissions, includeUserAgent, canPin],
-    queryFn: async ({ signal }) => {
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
-      const snapshot = await apiRequest<{
-        waitingRequests?: Record<string, string>;
-        apiRequestIDs?: number[];
-        benchRequestIDs?: number[];
-      }>('/admin/system/request-activity', {
+    queryKey: ['request-activity', projectId, user?.id],
+    queryFn: ({ signal }) =>
+      apiRequest<{ waitingRequests?: Record<string, string> }>('/admin/system/request-activity', {
         requireAuth: true,
         headers: { 'X-Project-ID': projectId! },
-        signal: deadline,
-      });
-      const oldest = canPin && requests.at(-1);
-      const older = oldest ? await fetchOlderLiveRequests({
-        activity: snapshot, oldest, where: whereClause, projectId: projectId!, permissions, includeUserAgent, signal: deadline,
-      }) : undefined;
-      return { waitingRequests: snapshot.waitingRequests, older };
-    },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
+      }),
     enabled: false,
     gcTime: 0,
     retry: false,
   });
   useEffect(() => {
     if (sampleActivity) void refreshActivity({ cancelRefetch: false });
-  }, [sampleActivity, canPin, dataUpdatedAt, projectId, user?.id, refreshActivity]);
+  }, [sampleActivity, dataUpdatedAt, projectId, user?.id, refreshActivity]);
   const activity = sampleActivity && !activityFailed ? sample : undefined;
 
   const refreshRequests = useCallback(() => refetch({ cancelRefetch: false }), [refetch]);
@@ -399,7 +385,6 @@ function RequestsContent() {
           onColumnVisibilityChange={onColumnVisibilityChange}
           egressChannels={egressChannels}
           waitingRequests={activity?.waitingRequests}
-          olderLiveRequests={canPin ? activity?.older : undefined}
           data={requests}
           loading={isLoading}
         loadFailed={isError && !data}

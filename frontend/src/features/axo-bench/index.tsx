@@ -33,8 +33,17 @@ import {
   type Scope,
 } from './data';
 import { DeleteRunButton, DeleteRunDialog } from './delete-run';
-import { keepaliveRunTitle, normalizeLibraryTasks, type NormalizedKeepaliveTask } from './keepalive-stats';
-import { ReadingLibrary } from './reading-library';
+import {
+  computeTaskStatsById,
+  findKeepaliveTask,
+  formatMetricNumber,
+  keepaliveRunTitle,
+  normalizeLibraryTasks,
+  taskDifficulty,
+  type NormalizedKeepaliveTask,
+  type TaskStatsSummary,
+} from './keepalive-stats';
+import { ReadingLibrary, TaskLevelBadge } from './reading-library';
 import { ScheduleIntervalEditor } from './schedule-editor';
 import { AccountIdBadge, formatInterval, formatShortTime, ObservedProgress, PhaseBadge, RunStatus } from './shared';
 import { buildStatusTargets, filterStatusTargets, statusFilters, type StatusFilter, type StatusTargetRow } from './status';
@@ -86,6 +95,7 @@ function BenchStatusWorkspace({ scope, initialRunId }: { scope: Scope; initialRu
   const openWindows = scope.keepalive ? 0 : (index.data?.active_windows ?? 0);
   const library = index.data?.library;
   const keepaliveTasks = useMemo(() => (scope.keepalive && library ? normalizeLibraryTasks(library) : []), [scope.keepalive, library]);
+  const statsByTaskId = useMemo(() => (scope.keepalive ? computeTaskStatsById(runs) : undefined), [scope.keepalive, runs]);
   const hasMaterial =
     !scope.keepalive || Boolean(library && (library.papers.length > 0 || keepaliveTasks.some((task) => !task.requiresPaper)));
   const sections = useMemo(() => groupRows(groups, rows, activeRuns), [groups, rows, activeRuns]);
@@ -253,11 +263,11 @@ function BenchStatusWorkspace({ scope, initialRunId }: { scope: Scope; initialRu
           </div>
         )}
 
-        {scope.keepalive && index.data?.library && (
+        {library && statsByTaskId && (
           <ReadingLibrary
             scope={scope}
-            library={index.data.library}
-            runs={runs}
+            library={library}
+            statsByTaskId={statsByTaskId}
             onChange={async () => {
               await index.refetch({ throwOnError: true });
             }}
@@ -449,6 +459,7 @@ function BenchStatusWorkspace({ scope, initialRunId }: { scope: Scope; initialRu
                         available={available && hasMaterial && validTarget(row)}
                         keepalive={scope.keepalive}
                         keepaliveTasks={keepaliveTasks}
+                        statsByTaskId={statsByTaskId}
                         clients={index.data.clients}
                         scheduleUnavailable={scheduleUnavailable}
                         launching={launch.isPending}
@@ -600,6 +611,7 @@ function TargetStatusRow({
   onHistory,
   keepalive,
   keepaliveTasks,
+  statsByTaskId,
   duplicated,
   available,
   clients,
@@ -627,7 +639,8 @@ function TargetStatusRow({
   historyOnly: boolean;
   onHistory: () => void;
   keepalive?: boolean;
-  keepaliveTasks?: NormalizedKeepaliveTask[];
+  keepaliveTasks: NormalizedKeepaliveTask[];
+  statsByTaskId?: ReadonlyMap<string, TaskStatsSummary>;
   duplicated: boolean;
   available: boolean;
   clients: BenchClients;
@@ -662,7 +675,13 @@ function TargetStatusRow({
     '@min-[48rem]:grid-cols-[11rem_minmax(0,1fr)_17.5rem_8.75rem]',
     display.metrics && display.recent && '@min-[74rem]:grid-cols-[11rem_minmax(0,1fr)_17.5rem_8.75rem_21.5rem]'
   );
-  const focusTitle = focusRun && keepalive ? keepaliveRunTitle(focusRun, keepaliveTasks ?? []) : focusRun?.question;
+  const task = keepalive && focusRun ? findKeepaliveTask(focusRun, keepaliveTasks) : undefined;
+  const focusTitle = task?.title ?? (focusRun && keepalive ? keepaliveRunTitle(focusRun, keepaliveTasks) : focusRun?.question);
+  const category = focusRun?.task_category || task?.category;
+  const taskId = task?.id || focusRun?.task_id;
+  const stats = taskId ? statsByTaskId?.get(taskId)?.overall : undefined;
+  const messages = task?.messageCount ?? focusRun?.task_message_count;
+  const level = messages ? taskDifficulty(messages - 1, stats) : stats?.level;
   const statusContent = (
     <>
       {next && !active && (
@@ -923,19 +942,40 @@ function TargetStatusRow({
                   )}
                 </dd>
               </div>
-              <div className='min-w-0 @max-[32rem]:col-span-2'>
+              <div className='@container/task min-w-0 @max-[32rem]:col-span-2'>
                 <dt className='text-muted-foreground'>{t(keepalive ? 'bench.reading.material' : 'bench.status.questionLabel')}</dt>
                 <dd
-                  className='flex min-w-0 items-center gap-1.5 font-medium'
+                  className={cn(
+                    'min-w-0 items-center font-medium',
+                    keepalive
+                      ? 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-1 gap-y-0.5 @min-[16.5rem]/task:grid-cols-[4.5rem_minmax(0,1fr)_4.5rem]'
+                      : 'flex'
+                  )}
                   data-bench-target-question='true'
                   title={focusTitle || undefined}
                 >
-                  {keepalive && focusRun?.task_category && (
-                    <Badge variant='outline' className='shrink-0 px-1.5 py-0 text-xs font-normal'>
-                      {focusRun.task_category}
+                  {keepalive && category && (
+                    <Badge variant='outline' title={category} className='col-start-1 row-start-1 max-w-full justify-self-start px-1.5 py-0 text-xs font-normal'>
+                      <span className='truncate'>{category}</span>
                     </Badge>
                   )}
-                  <span className='min-w-0 truncate'>{focusTitle || '—'}</span>
+                  <span
+                    className={cn(
+                      'min-w-0 truncate',
+                      keepalive && 'col-span-full row-start-2 text-center @min-[16.5rem]/task:col-[2/3] @min-[16.5rem]/task:row-start-1'
+                    )}
+                  >
+                    {focusTitle || '—'}
+                  </span>
+                  {keepalive && level && (
+                    <TaskLevelBadge
+                      level={level}
+                      className='col-[-2/-1] row-start-1 justify-self-end text-xs'
+                      title={stats?.level
+                        ? t('reading.stats.avgTools', { value: formatMetricNumber(stats.avgToolCalls) })
+                        : text(`Estimated from ${messages} messages`, `按 ${messages} 条消息预估`)}
+                    />
+                  )}
                 </dd>
               </div>
               <div className='min-w-0 @max-[32rem]:col-span-2'>
@@ -974,9 +1014,9 @@ function TargetStatusRow({
                   const details = [
                     formatShortTime(run.created_at, i18n.language),
                     statusText,
-                    keepalive ? keepaliveRunTitle(run, keepaliveTasks ?? []) : run.question,
+                    keepalive ? keepaliveRunTitle(run, keepaliveTasks) : run.question,
                     ...Object.entries(progressCounts(run)).map(([key, count]) => `${t(`bench.progress.${key}`)} ${count ?? '—'}`),
-                    runFailure(run),
+                    !keepalive && runFailure(run),
                   ]
                     .filter(Boolean)
                     .join(' · ');
@@ -1010,7 +1050,7 @@ function TargetStatusRow({
         </div>
       )}
 
-      {latestFailure && !inspectedRun && (
+      {!keepalive && latestFailure && !inspectedRun && (
         <div
           data-bench-failure-reason='true'
           className='border-destructive/25 bg-destructive/[0.04] text-destructive flex items-center gap-2 rounded-lg border py-0.5 pr-1 pl-2.5 text-sm'
@@ -1053,11 +1093,11 @@ function TargetStatusRow({
                 {inspectedRun.task_category}
               </Badge>
             )}
-            {(keepalive ? keepaliveRunTitle(inspectedRun, keepaliveTasks ?? []) : inspectedRun.question) && (
+            {(keepalive ? keepaliveRunTitle(inspectedRun, keepaliveTasks) : inspectedRun.question) && (
               <span>
                 <span className='text-muted-foreground'>{t(keepalive ? 'bench.reading.material' : 'bench.status.questionLabel')}: </span>
                 <span className='font-medium'>
-                  {keepalive ? keepaliveRunTitle(inspectedRun, keepaliveTasks ?? []) : inspectedRun.question}
+                  {keepalive ? keepaliveRunTitle(inspectedRun, keepaliveTasks) : inspectedRun.question}
                 </span>
               </span>
             )}

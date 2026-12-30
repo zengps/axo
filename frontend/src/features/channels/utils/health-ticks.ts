@@ -35,7 +35,7 @@ export const KEEPALIVE_FRESH_MS = 24 * 60 * 60 * 1000;
 export interface HealthTicksOptions<K extends TimedKeepaliveSample = TimedKeepaliveSample> {
   limit?: number;
   keepalives?: readonly K[];
-  /** Unix milliseconds, used only when there is no bucket axis. */
+  /** Unix milliseconds, freshness reference for keepalive samples. */
   now?: number;
 }
 
@@ -46,12 +46,14 @@ export function healthTicks<P extends TimedProbePoint, M extends TimedMonitorSam
   options: HealthTicksOptions<K> = {}
 ): HealthTick<P, M, K>[] {
   const limit = Math.max(1, Math.floor(options.limit ?? HEALTH_STRIP_LIMIT));
+  const now = options.now ?? Date.now();
   const oldest = points[Math.max(0, points.length - limit)];
-  const since = oldest ? oldest.timestamp * 1000 : (options.now ?? Date.now()) - KEEPALIVE_FRESH_MS;
+  const since = oldest ? oldest.timestamp * 1000 : now - KEEPALIVE_FRESH_MS;
+  const keepaliveSince = now - KEEPALIVE_FRESH_MS;
   const ticks: HealthTick<P, M, K>[] = [];
   if (monitor && oldest && monitor.probed_at >= since) ticks.push({ kind: 'monitor', monitor });
   for (const keepalive of options.keepalives ?? []) {
-    if (keepalive.probed_at >= since) ticks.push({ kind: 'keepalive', keepalive });
+    if (keepalive.probed_at >= keepaliveSince) ticks.push({ kind: 'keepalive', keepalive });
   }
   const slots = limit - ticks.length;
   for (let i = Math.max(0, points.length - slots); i < points.length; i++) {

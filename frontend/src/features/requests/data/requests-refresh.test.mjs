@@ -27,41 +27,39 @@ test('leaving a slow request list aborts the HTTP read; another project can refr
     assert.equal(requestDisplayStatus(row, { 40924: 'unknown' }), 'processing');
     assert.equal(requestDisplayStatus(row), 'processing');
   });
-  const { useRequests, fetchOlderLiveRequests } = await vite.ssrLoadModule('/src/features/requests/data/requests.ts');
-  await t.test('a long bench turn survives 42 newer requests without escaping source, project or table filters', async (sub) => {
-    const gid = (id) => `gid://axonhub/Request/${id}`;
-    const projectId = 'gid://axonhub/Project/1';
-    const where = { channelIDIn: ['gid://axonhub/Channel/87'], modelIDContainsFold: 'astra', createdAtGTE: '2026-12-27T00:00:00Z' };
-    const options = {
-      activity: { benchRequestIDs: [83466, 83490], apiRequestIDs: [83508] }, oldest: { id: gid(83489) },
-      projectId, permissions: {}, includeUserAgent: false, signal: sub.signal,
-    };
-    let reads = 0;
-    sub.mock.method(globalThis, 'fetch', (_url, init) => {
-      const { variables } = JSON.parse(init.body);
-      reads++;
-      assert.equal(init.headers['X-Project-ID'], projectId);
-      assert.deepEqual(variables.where, {
-        ...where, ...(reads === 2 && { sourceIn: ['test', 'playground'] }), projectID: projectId, status: 'processing', idIn: [gid(83466)],
-      });
-      const node = { id: gid(83466), status: 'processing', modelID: 'gpt-6.3-astra', source: 'test', stream: true, createdAt: 1, updatedAt: 2 };
-      const pageInfo = { hasNextPage: false, hasPreviousPage: false };
-      return Promise.resolve(Response.json({ data: { requests: { edges: [{ node, cursor: 'old' }], totalCount: 1, pageInfo } } }));
-    });
-    for (const filter of [where, { ...where, sourceIn: ['test', 'playground'] }]) {
-      const rows = await fetchOlderLiveRequests({ ...options, where: filter });
-      assert.deepEqual(rows.map((row) => [row.id, row.source, row.status]), [[gid(83466), 'test', 'processing']]);
-    }
-    for (const filter of [{ sourceIn: ['api'] }, { sourceIn: ['monitor'] }, { statusIn: ['completed'] }]) {
-      assert.deepEqual(await fetchOlderLiveRequests({ ...options, where: filter }), []);
-    }
-    assert.deepEqual(await fetchOlderLiveRequests({ ...options, where, activity: {} }), []);
-    assert.equal(reads, 2);
-  });
+  const { useRequests } = await vite.ssrLoadModule('/src/features/requests/data/requests.ts');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   t.after(() => client.clear());
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: {} });
+  await t.test('a processing request stays behind newer rows on refresh and completion, even across digit widths', async () => {
+    const { RequestsTable } = await vite.ssrLoadModule('/src/features/requests/components/requests-table.tsx');
+    const { TooltipProvider } = await vite.ssrLoadModule('/src/components/ui/tooltip.tsx');
+    const { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterContextProvider } = await import('@tanstack/react-router');
+    const root = createRootRoute();
+    const router = createRouter({
+      history: createMemoryHistory({ initialEntries: ['/project/requests'] }),
+      routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path: '/project/requests' })]),
+    });
+    await router.load();
+    const row = (id, status) => ({ id: `gid://axonhub/Request/${id}`, status, modelID: 'model', source: 'api', createdAt: new Date(0) });
+    function render(data) {
+      const table = createElement(RequestsTable, {
+        data, pageSize: 3, showRefresh: true, statusFilter: [], channelFilter: [], sourceFilter: ['api'], apiKeyFilter: [],
+        modelIDFilter: '', columnVisibility: { status: false, source: false }, waitingRequests: { 99: 'recovering' },
+      });
+      const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(I18nextProvider, { i18n },
+        createElement(RouterContextProvider, { router }, createElement(TooltipProvider, null, table)))));
+      assert.match(html, /aria-sort="descending"[^]*?common.columns.id/);
+      return [...html.matchAll(/#(\d+)<\/button>/g)].map((m) => Number(m[1]));
+    }
+    const slow = row(99, 'processing');
+    const latest = row(100, 'completed');
+    assert.deepEqual(render([latest, slow, row(98, 'failed')]), [100, 99, 98]);
+    for (const status of ['processing', 'completed']) {
+      assert.deepEqual(render([row(101, 'completed'), latest, { ...slow, status }]), [101, 100, 99]);
+    }
+  });
   const prior = 'gid://axonhub/Project/1', next = 'gid://axonhub/Project/2';
   function options(projectId) {
     function Probe() { useRequests({ first: 50 }, { projectId, enabled: false }); return null; }

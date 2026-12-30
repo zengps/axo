@@ -1,5 +1,7 @@
 ## AXO · 本次更新
 
+- **保活**：任务行左侧显示分类，中间显示任务标题，右侧标注难度。失败保留状态和详情，不再单独占一行；渠道健康条可显示最近 24 小时的保活结果。
+- **请求日志**：默认仅显示外部调用，按数字 ID 从新到旧排列。处理中请求不再置顶，刷新或完成后仍按 ID 排列。
 - **评测台**：作品卡上的请求、回复和工具调用固定为三列。原生客户端写完完整 HTML 后，即使后续自检失败，退出客户端仍可预览已有作品，不计为测试成功。
 
 - **模型价格**：下拉切换模型，保留卡片已有的价格、零价和分时设置，不再弹窗要求清空。空卡仍可自动查价。
@@ -10,10 +12,9 @@
 
 ## 其他变更记录
 
-- Channels now count active Bench and keepalive calls without reserving regular traffic slots. The owner’s request log keeps matching long-running calls visible on the first page even as newer requests arrive. The default view still shows external calls only.
+- Channels now count active Bench and keepalive calls without reserving regular traffic slots.
 - Parallel Codex title requests still appear in the request log but no longer count as task replies or trigger premature archiving of Bench results.
 - Bench shows open client windows separately so a finished task no longer looks like it is still running.
-
 - Scheduled Bench clients can save HTML in their own workspace without an interactive approval. Rotation waits for a busy target instead of skipping its turn.
 
 - Channel names, models and clients now line up in keepalive and bench lists. Keepalive groups default to client-based names rather than a channel and a stale target count. Keepalive now opens directly to groups and channel rows without the single-channel launch bar. Quick launch remains available in Bench.

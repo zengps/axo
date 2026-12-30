@@ -34,6 +34,7 @@ import { readColumnOrder, writeColumnOrder, reconcileColumnOrder, isReorderableC
 
 const COLUMN_ORDER_STORAGE_KEY = 'requests-table-column-order';
 const COLUMN_ORDER_STORAGE_VERSION = 1;
+const DEFAULT_SORTING: SortingState = [{ id: 'id', desc: true }];
 
 const MotionTableRow = motion.create(TableRow);
 
@@ -49,7 +50,6 @@ interface RequestsTableProps {
   onColumnVisibilityChange: (updater: Updater<VisibilityState>) => void;
   egressChannels?: ReadonlyMap<number, EgressChannel>;
   waitingRequests?: Record<string, string>;
-  olderLiveRequests?: Request[];
   data: Request[];
   loading?: boolean;
   loadFailed?: boolean;
@@ -100,7 +100,6 @@ export function RequestsTable({
   onColumnVisibilityChange,
   egressChannels,
   waitingRequests,
-  olderLiveRequests,
   data,
   loading,
   loadFailed,
@@ -143,19 +142,6 @@ export function RequestsTable({
     [queryWhere, autoRefreshResumeKey]
   );
   const pageRows = useAnimatedList(data, showRefresh && autoRefreshInterval !== null, pageSize, animationResetKey);
-  // Pin after the animation queue so an arriving row cannot trim a long turn.
-  const displayedData = useMemo(() => {
-    if (!showRefresh) return pageRows;
-    const live = pageRows.filter((row) => row.status === 'processing');
-    if (olderLiveRequests?.length) {
-      const visible = new Set(pageRows.map((row) => row.id));
-      for (const row of olderLiveRequests) {
-        if (!visible.has(row.id)) live.push(row);
-      }
-    }
-    if (live.every((row, index) => pageRows[index] === row)) return pageRows;
-    return live.concat(pageRows.filter((row) => row.status !== 'processing'));
-  }, [showRefresh, pageRows, olderLiveRequests]);
 
   const handleBodyClick = useCallback(
     (requestId: string) => {
@@ -165,20 +151,21 @@ export function RequestsTable({
       setDrawer((previous) => ({
         session: (previous?.session ?? 0) + 1,
         requestId,
-        requests: pageRows.some((row) => row.id === requestId) ? pageRows : displayedData,
+        requests: pageRows,
         pageInfo: samePage ? pageInfo : undefined,
         queryWhere,
       }));
       setDrawerOpen(true);
     },
-    [displayedData, pageRows, data, pageInfo, queryWhere]
+    [pageRows, data, pageInfo, queryWhere]
   );
   const requestsColumns = useRequestsColumns({ onBodyClick: handleBodyClick, onViewDetail, egressChannels, waitingRequests });
   const columnIdsKey = useMemo(
     () => requestsColumns.map((column) => column.id ?? ('accessorKey' in column ? String(column.accessorKey) : '')).join(','),
     [requestsColumns]
   );
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const [sortOverride, setSortOverride] = useState<SortingState>([]);
+  const sorting = sortOverride.length ? sortOverride : DEFAULT_SORTING;
   const [rowSelection, setRowSelection] = useState({});
 
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>([]);
@@ -251,7 +238,7 @@ export function RequestsTable({
   );
 
   const table = useReactTable({
-    data: displayedData,
+    data: pageRows,
     getRowId: (row) => row.id,
     columns: requestsColumns,
     state: {
@@ -263,7 +250,9 @@ export function RequestsTable({
     },
     enableRowSelection: true,
     onRowSelectionChange: setRowSelection,
-    onSortingChange: setSorting,
+    onSortingChange: setSortOverride,
+    // The server already paginates by descending ID. Only sort locally for a manual override.
+    manualSorting: sorting[0].id === 'id' && sorting[0].desc,
     onColumnFiltersChange: handleColumnFiltersChange,
     onColumnVisibilityChange,
     onColumnOrderChange: handleColumnOrderChange,
@@ -302,6 +291,7 @@ export function RequestsTable({
                       <TableHead
                         key={header.id}
                         colSpan={header.colSpan}
+                        aria-sort={header.column.getIsSorted() === 'desc' ? 'descending' : header.column.getIsSorted() === 'asc' ? 'ascending' : undefined}
                         className={`${header.column.columnDef.meta?.className ?? ''} text-muted-foreground border-0 text-xs font-semibold tracking-wider uppercase`}
                       >
                         {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}

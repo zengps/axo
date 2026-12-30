@@ -567,6 +567,7 @@ export function useRequestsColumns(options?: UseRequestsColumnsOptions): ColumnD
       accessorKey: 'id',
       header: ({ column }) => <DataTableColumnHeader column={column} title={t('common.columns.id')} />,
       enableSorting: true,
+      sortingFn: 'alphanumeric',
       enableHiding: false,
       cell: ({ row }) => {
         const request = row.original;
